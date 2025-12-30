@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { getWallAnalyzer } from '../utils/wallAnalysis';
 import { findBestCanvasSize, canvasSizeToPixels } from '../utils/canvasSizes';
 
-export function useWallDetection(videoRef, isActive, dimensions) {
+export function useWallDetection(videoRef, isActive, dimensions, isPaused = false) {
   const [wallBounds, setWallBounds] = useState(null);
   const [recommendedSize, setRecommendedSize] = useState(null);
   const [canvasRect, setCanvasRect] = useState(null);
@@ -10,8 +10,7 @@ export function useWallDetection(videoRef, isActive, dimensions) {
   const [analyzerReady, setAnalyzerReady] = useState(false);
 
   const analyzerRef = useRef(null);
-  const animationFrameRef = useRef(null);
-  const lastAnalysisTime = useRef(0);
+  const intervalRef = useRef(null);
 
   // Initialize analyzer
   useEffect(() => {
@@ -36,60 +35,63 @@ export function useWallDetection(videoRef, isActive, dimensions) {
     };
   }, []);
 
-  // Analyze frames when webcam is active
+  // Analyze frames every 2 seconds when webcam is active and not paused
   useEffect(() => {
-    if (!isActive || !analyzerReady || !videoRef.current) {
+    if (!isActive || !analyzerReady || !videoRef.current || isPaused) {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
+      }
       return;
     }
 
-    const analyzeLoop = async () => {
-      const now = Date.now();
+    const analyzeFrame = async () => {
+      if (!videoRef.current || isPaused) return;
 
-      // Analyze every 500ms to avoid overloading
-      if (now - lastAnalysisTime.current > 500) {
-        lastAnalysisTime.current = now;
-        setIsAnalyzing(true);
+      setIsAnalyzing(true);
 
-        try {
-          const bounds = await analyzerRef.current.analyzeFrame(videoRef.current);
+      try {
+        const bounds = await analyzerRef.current.analyzeFrame(videoRef.current);
 
-          if (bounds) {
-            setWallBounds(bounds);
+        if (bounds) {
+          setWallBounds(bounds);
 
-            // Find best canvas size for detected wall
-            const bestSize = findBestCanvasSize(
-              bounds.estimatedWidthInches,
-              bounds.estimatedHeightInches
-            );
-            setRecommendedSize(bestSize);
+          // Find best canvas size for detected wall
+          const bestSize = findBestCanvasSize(
+            bounds.estimatedWidthInches,
+            bounds.estimatedHeightInches
+          );
+          setRecommendedSize(bestSize);
 
-            // Calculate canvas rectangle in pixels
-            const rect = canvasSizeToPixels(
-              bestSize,
-              bounds,
-              dimensions.width,
-              dimensions.height
-            );
-            setCanvasRect(rect);
-          }
-        } catch (err) {
-          console.error('Analysis error:', err);
+          // Calculate canvas rectangle in pixels
+          const rect = canvasSizeToPixels(
+            bestSize,
+            bounds,
+            dimensions.width,
+            dimensions.height
+          );
+          setCanvasRect(rect);
         }
-
-        setIsAnalyzing(false);
+      } catch (err) {
+        console.error('Analysis error:', err);
       }
 
-      animationFrameRef.current = requestAnimationFrame(analyzeLoop);
+      setIsAnalyzing(false);
     };
 
-    analyzeLoop();
+    // Run immediately on start
+    analyzeFrame();
+
+    // Then run every 2 seconds
+    intervalRef.current = setInterval(analyzeFrame, 2000);
 
     return () => {
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current);
+        intervalRef.current = null;
       }
     };
-  }, [isActive, analyzerReady, videoRef, dimensions]);
+  }, [isActive, analyzerReady, videoRef, dimensions, isPaused]);
 
   // Update canvas rect when size changes manually
   const updateCanvasSize = useCallback(
