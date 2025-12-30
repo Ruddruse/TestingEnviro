@@ -128,6 +128,17 @@ export function Controls({
                 <p className="text-white font-medium">{(wallBounds.estimatedHeightInches / 12).toFixed(1)} ft</p>
               </div>
             </div>
+            {/* Detection metrics */}
+            <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
+              <div className="bg-slate-700/50 rounded-lg p-2">
+                <span className="text-slate-400">Coverage</span>
+                <p className="text-cyan-400 font-medium">{Math.round((wallBounds.coverage || 0) * 100)}%</p>
+              </div>
+              <div className="bg-slate-700/50 rounded-lg p-2">
+                <span className="text-slate-400">Detail</span>
+                <p className="text-amber-400 font-medium">{Math.round((wallBounds.edgeDensity || 0) * 100)}%</p>
+              </div>
+            </div>
             {/* Confidence bar */}
             <div className="mt-2 bg-slate-700/50 rounded-lg p-2">
               <div className="flex items-center justify-between text-xs mb-1">
